@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Procesador de OVs</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #1a1a1a; padding: 2rem; }
+  .container { max-width: 700px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #666; margin-bottom: 1.5rem; }
+  .card { background: white; border: 1px solid #e0e0e0; border-radius: 12px; padding: 1.25rem; margin-bottom: 12px; }
+  .step-label { font-size: 11px; font-weight: 600; color: #999; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .step-title { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+  .field-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .field-row label { font-size: 13px; color: #555; min-width: 100px; }
+  .field-row input { flex: 1; font-size: 12px; padding: 7px 10px; border: 1px solid #ddd; border-radius: 8px; font-family: monospace; background: #fafafa; }
+  .field-row input:focus { outline: none; border-color: #185FA5; background: white; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; font-size: 13px; font-weight: 600; border: 1px solid #ddd; border-radius: 8px; background: white; color: #1a1a1a; cursor: pointer; transition: all 0.15s; }
+  .btn:hover { background: #f5f5f5; }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: #185FA5; color: white; border-color: #185FA5; }
+  .btn-primary:hover { background: #0C447C; }
+  .btn-danger { color: #A32D2D; border-color: #f7c1c1; }
+  .btn-danger:hover { background: #fff0f0; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .auth-status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #666; margin: 10px 0; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #ccc; flex-shrink: 0; }
+  .dot.ok { background: #1D9E75; }
+  .dot.err { background: #E24B4A; }
+  .progress-area { display: none; margin-top: 14px; }
+  .progress-bar-bg { height: 6px; background: #eee; border-radius: 6px; overflow: hidden; margin: 8px 0; }
+  .progress-bar-fill { height: 100%; background: #185FA5; border-radius: 6px; transition: width 0.4s; }
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .stat { background: #f8f8f8; border-radius: 8px; padding: 10px; text-align: center; }
+  .stat-val { font-size: 22px; font-weight: 700; }
+  .stat-lbl { font-size: 11px; color: #888; margin-top: 2px; }
+  .log-box { background: #1a1a2e; border-radius: 8px; padding: 10px; margin-top: 10px; max-height: 200px; overflow-y: auto; font-family: monospace; font-size: 11px; color: #aaa; }
+  .log-ok { color: #5DCAA5; }
+  .log-err { color: #f09595; }
+  .log-info { color: #85B7EB; }
+  .row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .info-box { background: #EAF3DE; border-radius: 8px; padding: 10px 14px; font-size: 12px; color: #3B6D11; margin-top: 10px; line-height: 1.6; }
+  .info-box strong { font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Procesador de OVs</h1>
+  <p class="subtitle">Lee los PDFs de Google Drive y llena el Sheet automáticamente. Guarda el progreso entre sesiones.</p>
+
+  <div class="card">
+    <div class="step-label">Paso 1 — IDs de sus archivos</div>
+    <div class="step-title">Configuración</div>
+    <div class="field-row">
+      <label>Carpeta PDFs</label>
+      <input id="inp-folder" value="18B6X7f9iwS1PMOhncEiMt1M1mAIBDC6M">
+    </div>
+    <div class="field-row">
+      <label>Google Sheet</label>
+      <input id="inp-sheet" value="1phan6U-tKB22oYJPVcLKXK0m938fygHGBvW2pEh1X_M">
+    </div>
+    <div class="field-row">
+      <label>Client ID</label>
+      <input id="inp-clientid" value="884977664036-fvpka4j6b1e0g69de29orkev6hvp6t2f.apps.googleusercontent.com">
+    </div>
+    <div class="info-box">
+      <strong>Importante:</strong> Para que funcione, en Google Cloud Console → Credenciales → su Client ID → 
+      <strong>Orígenes de JavaScript autorizados</strong> debe tener agregado: <code>http://localhost</code> o la ruta donde abre este archivo (ej: <code>file://</code> no funciona — use un servidor local o agregue su dominio).
+      <br><br>
+      <strong>Forma más fácil:</strong> Abra este archivo con VS Code Live Server, o en Chrome ejecute: <code>python -m http.server 8080</code> y entre a <code>http://localhost:8080</code>. Luego agregue <code>http://localhost:8080</code> en los orígenes autorizados de su Client ID.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="step-label">Paso 2 — Autorización</div>
+    <div class="step-title">Conectar con Google</div>
+    <div class="auth-status"><div class="dot" id="dot-auth"></div><span id="txt-auth">No conectado</span></div>
+    <div class="row-btns">
+      <button class="btn btn-primary" onclick="doAuth()">🔐 Conectar con Google</button>
+      <button class="btn btn-danger" id="btn-logout" style="display:none" onclick="doLogout()">Desconectar</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="step-label">Paso 3 — Procesamiento</div>
+    <div class="step-title">Procesar los 444 PDFs</div>
+    <div class="row-btns">
+      <button class="btn btn-primary" id="btn-start" onclick="startProcessing()">▶ Iniciar procesamiento</button>
+      <button class="btn" id="btn-pause" style="display:none" onclick="pauseProcessing()">⏸ Pausar</button>
+      <button class="btn btn-danger" id="btn-reset" style="display:none" onclick="resetProgress()">↺ Reiniciar progreso</button>
+    </div>
+    <div class="progress-area" id="progress-area">
+      <div style="display:flex; justify-content:space-between; margin-top:10px;">
+        <span style="font-size:13px; color:#666;" id="txt-progress">Iniciando...</span>
+        <span style="font-size:13px; font-weight:700;" id="txt-pct">0%</span>
+      </div>
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="prog-bar" style="width:0%"></div></div>
+      <div class="stats-grid">
+        <div class="stat"><div class="stat-val" id="s-total">0</div><div class="stat-lbl">Total PDFs</div></div>
+        <div class="stat"><div class="stat-val" id="s-done" style="color:#0F6E56">0</div><div class="stat-lbl">Procesados</div></div>
+        <div class="stat"><div class="stat-val" id="s-skip" style="color:#854F0B">0</div><div class="stat-lbl">Omitidos</div></div>
+        <div class="stat"><div class="stat-val" id="s-err" style="color:#A32D2D">0</div><div class="stat-lbl">Errores</div></div>
+      </div>
+      <div class="log-box" id="log-box"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let accessToken = null, paused = false, running = false;
+let processed = 0, skipped = 0, errors = 0, total = 0;
+const SCOPES = 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets';
+
+function log(msg, cls='') {
+  const box = document.getElementById('log-box');
+  const d = document.createElement('div');
+  d.className = cls;
+  d.textContent = new Date().toLocaleTimeString('es-CO') + ' — ' + msg;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+
+function doAuth() {
+  const clientId = document.getElementById('inp-clientid').value.trim();
+  if (!clientId) { alert('Ingrese el Client ID primero.'); return; }
+  const redirectUri = location.origin + location.pathname;
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'token',
+    scope: SCOPES,
+    prompt: 'select_account'
+  });
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + params;
+}
+
+function doLogout() {
+  accessToken = null;
+  localStorage.removeItem('ovs_token');
+  document.getElementById('dot-auth').className = 'dot';
+  document.getElementById('txt-auth').textContent = 'Desconectado';
+  document.getElementById('btn-logout').style.display = 'none';
+}
+
+function setAuthOk() {
+  document.getElementById('dot-auth').className = 'dot ok';
+  document.getElementById('txt-auth').textContent = 'Conectado con Google ✓';
+  document.getElementById('btn-logout').style.display = 'inline-flex';
+}
+
+function checkToken() {
+  const hash = location.hash;
+  if (hash.includes('access_token')) {
+    const p = new URLSearchParams(hash.substring(1));
+    accessToken = p.get('access_token');
+    localStorage.setItem('ovs_token', accessToken);
+    history.replaceState(null, '', location.pathname);
+    setAuthOk();
+    log('Autenticado correctamente.', 'log-ok');
+  } else {
+    const s = localStorage.getItem('ovs_token');
+    if (s) { accessToken = s; setAuthOk(); }
+  }
+}
+
+async function api(url, opts={}) {
+  const r = await fetch(url, {
+    ...opts,
+    headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json', ...(opts.headers||{}) }
+  });
+  if (r.status === 401) { doLogout(); throw new Error('Token expirado. Vuelva a conectarse.'); }
+  if (!r.ok) throw new Error(r.status + ': ' + await r.text());
+  return r.json();
+}
+
+async function listPDFs(folderId) {
+  let files = [], token = null;
+  do {
+    let url = `https://www.googleapis.com/drive/v3/files?q='${folderId}'+in+parents+and+mimeType='application/pdf'+and+trashed=false&fields=files(id,name,createdTime)&orderBy=createdTime&pageSize=100`;
+    if (token) url += '&pageToken=' + token;
+    const d = await api(url);
+    files = files.concat(d.files || []);
+    token = d.nextPageToken;
+  } while (token);
+  return files;
+}
+
+async function getExistingOVs(sheetId) {
+  const d = await api(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/A:A`);
+  return new Set((d.values||[]).slice(1).map(r => String(r[0]||'').trim()).filter(Boolean));
+}
+
+async function readText(fileId) {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/export?mimeType=text/plain`, {
+    headers: { Authorization: 'Bearer ' + accessToken }
+  });
+  if (!r.ok) throw new Error('No se pudo exportar el PDF (' + r.status + ')');
+  return r.text();
+}
+
+function extract(t, pats) {
+  for (const p of pats) { const m = t.match(p); if (m) return (m[1]||m[0]).trim(); }
+  return '';
+}
+
+function parseOV(text, filename) {
+  const t = text.replace(/\s+/g, ' ');
+  const ov = (filename.match(/(\d{7,})/)||[])[1] || extract(t, [/(?:OV|Orden)[:\s#]*(\d{7,})/i]);
+  const tipoDoc = extract(t, [/\b(CC|TI|RC|CE|NIT|PA)\b/]);
+  const numDoc = extract(t, [/(?:documento|Doc\.?)[:\s]*(\d{6,})/i, /(?:CC|TI|RC|CE)[:\s]*(\d{6,})/i]);
+  const edad = extract(t, [/(?:Edad)[:\s]*(\d{1,3})/i, /(\d{1,3})\s*a[ñn]os/i]);
+  const numAut = extract(t, [/(?:Autorizaci[oó]n)[:\s]*(\d{7,})/i, /\b(3\d{8})\b/]);
+  const exonerado = /exoner/i.test(t) ? 'EXONERADO' : 'NO';
+  const codServ = extract(t, [/(?:C[oó]d\.?\s*Servicio)[:\s]*([A-Z0-9\-]+)/i]);
+  const servicio = extract(t, [/(?:Servicio\s+Autorizado)[:\s]*([^\n]{5,60})/i, /(?:Servicio)[:\s]*([^\n]{5,60})/i]);
+  const cantidad = extract(t, [/(?:Cantidad)[:\s]*(\d+)/i]);
+  const unidad = extract(t, [/(?:Unidad)[:\s]*(\w[\w\s]{1,20})/i]);
+  const estado = extract(t, [/(VIGENTE|VENCIDO|ANULADO)/i]);
+  const fecha = extract(t, [/(\d{2}[\/\-]\d{2}[\/\-]\d{4})/]);
+  const reqAut = /no\s+requiere/i.test(t) ? 'NO' : 'SÍ';
+  const diag = extract(t, [/\b([A-Z]\d{3}(?:\.\d)?)\b/]);
+  const codMD = extract(t, [/\b(MD\d{6,})\b/i]);
+  const md = extract(t, [/(?:Medicamento|Producto)[:\s]*([^\n]{5,80})/i]);
+  const cantDisp = extract(t, [/(?:Cant\.?\s*Dispensada)[:\s]*(\d+)/i]);
+  return [ov, tipoDoc, numDoc, edad, numAut, exonerado, codServ, servicio, cantidad, unidad, estado, fecha, reqAut, '', diag, codMD, md, cantDisp];
+}
+
+async function appendRows(sheetId, rows) {
+  await api(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/A1:append?valueInputOption=USER_ENTERED`, {
+    method: 'POST',
+    body: JSON.stringify({ values: rows })
+  });
+}
+
+function updateUI() {
+  document.getElementById('s-done').textContent = processed;
+  document.getElementById('s-skip').textContent = skipped;
+  document.getElementById('s-err').textContent = errors;
+  const done = processed + skipped + errors;
+  const pct = total > 0 ? Math.round(done / total * 100) : 0;
+  document.getElementById('prog-bar').style.width = pct + '%';
+  document.getElementById('txt-pct').textContent = pct + '%';
+  document.getElementById('txt-progress').textContent = done + ' de ' + total + ' PDFs';
+}
+
+async function startProcessing() {
+  if (!accessToken) { alert('Primero conéctese con Google en el Paso 2.'); return; }
+  if (running) return;
+  running = true; paused = false;
+  processed = 0; skipped = 0; errors = 0;
+  document.getElementById('progress-area').style.display = 'block';
+  document.getElementById('btn-start').style.display = 'none';
+  document.getElementById('btn-pause').style.display = 'inline-flex';
+  document.getElementById('btn-reset').style.display = 'inline-flex';
+
+  const folderId = document.getElementById('inp-folder').value.trim();
+  const sheetId = document.getElementById('inp-sheet').value.trim();
+
+  try {
+    log('Listando PDFs...', 'log-info');
+    const files = await listPDFs(folderId);
+    total = files.length;
+    document.getElementById('s-total').textContent = total;
+    log(total + ' PDFs encontrados.', 'log-info');
+
+    log('Leyendo OVs ya en el Sheet...', 'log-info');
+    const existing = await getExistingOVs(sheetId);
+    log(existing.size + ' OVs ya procesados (se omitirán).', 'log-info');
+
+    const doneIds = new Set(JSON.parse(localStorage.getItem('ovs_done') || '[]'));
+    let batch = [];
+
+    for (const file of files) {
+      if (paused) break;
+
+      const ovName = (file.name.match(/(\d{7,})/) || [])[1] || '';
+      if (existing.has(ovName) || doneIds.has(file.id)) {
+        skipped++; updateUI(); continue;
+      }
+
+      try {
+        const text = await readText(file.id);
+        const row = parseOV(text, file.name);
+        if (row[0]) {
+          batch.push(row);
+          if (batch.length >= 10) {
+            await appendRows(sheetId, batch);
+            batch = [];
+          }
+          doneIds.add(file.id);
+          localStorage.setItem('ovs_done', JSON.stringify([...doneIds]));
+          processed++;
+          log('✓ ' + file.name + ' → OV ' + row[0], 'log-ok');
+        } else {
+          log('Sin OV: ' + file.name, 'log-err');
+          errors++;
+        }
+      } catch(e) {
+        log('Error en ' + file.name + ': ' + e.message, 'log-err');
+        errors++;
+      }
+      updateUI();
+      await new Promise(r => setTimeout(r, 300));
+    }
+
+    if (batch.length > 0) await appendRows(sheetId, batch);
+
+    if (!paused) {
+      log('¡Procesamiento completado!', 'log-ok');
+      running = false;
+      document.getElementById('btn-pause').style.display = 'none';
+      document.getElementById('btn-start').textContent = '✓ Completado';
+      document.getElementById('btn-start').style.display = 'inline-flex';
+      document.getElementById('btn-start').disabled = true;
+    }
+  } catch(e) {
+    log('Error general: ' + e.message, 'log-err');
+    running = false;
+    document.getElementById('btn-start').style.display = 'inline-flex';
+    document.getElementById('btn-pause').style.display = 'none';
+  }
+}
+
+function pauseProcessing() {
+  paused = true;
+  document.getElementById('btn-pause').style.display = 'none';
+  document.getElementById('btn-start').textContent = '▶ Reanudar';
+  document.getElementById('btn-start').style.display = 'inline-flex';
+  document.getElementById('btn-start').disabled = false;
+  log('Pausado. Progreso guardado.', 'log-info');
+}
+
+function resetProgress() {
+  if (!confirm('¿Borrar el progreso guardado y empezar desde cero?')) return;
+  localStorage.removeItem('ovs_done');
+  processed = 0; skipped = 0; errors = 0; running = false; paused = false;
+  document.getElementById('log-box').innerHTML = '';
+  document.getElementById('btn-start').textContent = '▶ Iniciar procesamiento';
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-start').style.display = 'inline-flex';
+  document.getElementById('btn-pause').style.display = 'none';
+  updateUI();
+  log('Progreso reiniciado.', 'log-info');
+}
+
+checkToken();
+</script>
+</body>
+</html>
