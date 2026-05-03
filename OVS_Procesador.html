@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Procesador de OVs</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #1a1a1a; padding: 2rem; }
@@ -111,7 +112,7 @@
 <script>
 let accessToken = null, paused = false, running = false;
 let processed = 0, skipped = 0, errors = 0, total = 0;
-const SCOPES = 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets';
+const SCOPES = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets';
 
 function log(msg, cls='') {
   const box = document.getElementById('log-box');
@@ -196,8 +197,20 @@ async function readText(fileId) {
   const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/export?mimeType=text/plain`, {
     headers: { Authorization: 'Bearer ' + accessToken }
   });
-  if (!r.ok) throw new Error('No se pudo exportar el PDF (' + r.status + ')');
-  return r.text();
+  if (r.ok) return r.text();
+  const r2 = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+    headers: { Authorization: 'Bearer ' + accessToken }
+  });
+  if (!r2.ok) throw new Error('No se pudo leer el PDF (' + r2.status + ')');
+  const buf = await r2.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(x => x.str).join(' ') + '\n';
+  }
+  return text;
 }
 
 function extract(t, pats) {
@@ -345,6 +358,7 @@ function resetProgress() {
   log('Progreso reiniciado.', 'log-info');
 }
 
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 checkToken();
 </script>
 </body>
